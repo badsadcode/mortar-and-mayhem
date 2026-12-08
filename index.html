@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mortar &amp; Mayhem</title>
+<meta name="claude:search" content="Mortar & Mayhem destruction sandbox: a retro pixel-art castle-siege prototype where you fire cannonballs and mortars from a ship at stone castle walls. Bricks crack, break off as physics chunks, throw up dust clouds and collapse into rubble. Sliders tune gravity, blast force, debris and dust, in the style of 16-bit Amiga-era castle defence games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: an Amiga cover disk at 2am - loud, chunky, a little smug about its explosions.
+IDEA: a beige 80s monitor on a stone desk; the game is the screen, the controls are the knob panel under it.
+PICTURE: the live sandbox itself, top-down castle and sea, filling the bezel.
+COLOUR and TYPE: warm charcoal stone, beige plastic bezel, one explosion orange; Silkscreen pixel lettering + Archivo.
+LAYOUT: modest title, monitor full width, knob panel wraps beneath it; stacks naturally on phones.
+*/
+:root{color-scheme:dark;--bg:#1d1b18;--ink:#f1e9d8;--dim:#a99f8c;--plastic:#d6ccb4;--plastic-d:#a89d84;--fire:#ff6a1a;--panel:#2a2723}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip;
+  background-image:radial-gradient(circle at 50% 0,#2c2925,transparent 60%)}
+.wrap{max-width:1100px;margin:0 auto;padding:clamp(16px,3vw,36px) max(4vw,12px)}
+h1{font:700 clamp(28px,5vw,46px)/1.05 Silkscreen,monospace;margin:0;letter-spacing:.5px}
+h1 span{color:var(--fire)}
+.sub{color:var(--dim);margin:6px 0 18px;font-size:15px}
+.monitor{background:linear-gradient(#e2d9c2,var(--plastic) 40%,var(--plastic-d));border-radius:22px;padding:clamp(10px,2.2vw,26px);
+  box-shadow:0 18px 40px #0009,inset 0 2px 0 #fff8,inset 0 -3px 0 #0003}
+.screen{position:relative;border-radius:12px;overflow:hidden;background:#000;box-shadow:inset 0 0 0 3px #3a362f}
+canvas{display:block;width:100%;aspect-ratio:400/240;image-rendering:pixelated;touch-action:none;cursor:none}
+.crt::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(#0000 0 2px,#0004 2px 3px),radial-gradient(ellipse at center,#0000 60%,#000a 100%)}
+.hint{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);font:12px Silkscreen,monospace;background:#000b;color:#fff;
+  padding:6px 12px;border-radius:6px;pointer-events:none;white-space:nowrap;transition:opacity .6s}
+.badge{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font:12px Silkscreen,monospace;color:#5d5546}
+.led{width:9px;height:9px;border-radius:50%;background:#4cff6a;box-shadow:0 0 6px #4cff6a;display:inline-block;margin-right:6px}
+.panel{margin-top:18px;background:var(--panel);border-radius:14px;padding:18px;display:grid;gap:16px 22px;
+  grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));box-shadow:inset 0 1px 0 #ffffff10}
+.panel h2{grid-column:1/-1;margin:0;font:400 14px Silkscreen,monospace;color:var(--dim)}
+label{display:block;font-size:14px}
+label b{float:right;font-weight:600;color:var(--fire);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--fire);height:28px}
+.row{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px}
+button{font:13px Silkscreen,monospace;min-height:44px;padding:0 16px;border-radius:9px;border:0;cursor:pointer;
+  background:#3b3731;color:var(--ink);box-shadow:inset 0 -3px 0 #0006,inset 0 1px 0 #ffffff18}
+button[aria-pressed=true]{background:var(--fire);color:#1d1b18}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
+.stats{grid-column:1/-1;font:13px Silkscreen,monospace;color:var(--dim);display:flex;flex-wrap:wrap;gap:6px 22px}
+.stats b{color:var(--ink)}
+.keys{color:var(--dim);font-size:14px;margin-top:14px}
+kbd{font:12px Silkscreen,monospace;background:#3b3731;border-radius:4px;padding:1px 6px;color:var(--ink)}
+@media(prefers-reduced-motion:reduce){.hint{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Mortar <span>&amp;</span> Mayhem</h1>
+  <p class="sub">Destruction sandbox, prototype 0.1. Shoot the castle and watch it crumble. Bad Ideas Works.</p>
+
+  <div class="monitor">
+    <div class="screen crt" id="screen">
+      <canvas id="game" width="400" height="240" aria-label="Destruction sandbox: click to fire at the castle"></canvas>
+      <div class="hint" id="hint">Click or tap to fire. Hold to keep firing.</div>
+    </div>
+    <div class="badge"><span><span class="led"></span>BIW-1084</span><span>Bad Ideas Works</span></div>
+  </div>
+
+  <div class="panel">
+    <h2>Weapon</h2>
+    <div class="row">
+      <button id="wCannon" aria-pressed="true">1 Cannonball</button>
+      <button id="wMortar" aria-pressed="false">2 Mortar</button>
+      <button id="bRebuild">R Rebuild castle</button>
+      <button id="bSlow" aria-pressed="false">S Slow motion</button>
+      <button id="bSound" aria-pressed="true">M Sound</button>
+      <button id="bCrt" aria-pressed="true">C CRT filter</button>
+    </div>
+    <h2>Tuning knobs</h2>
+    <div id="sliders" style="display:contents"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+  <p class="keys">Keys: <kbd>1</kbd> <kbd>2</kbd> weapon, <kbd>R</kbd> rebuild, <kbd>S</kbd> slow motion, <kbd>M</kbd> sound, <kbd>C</kbd> CRT.
+    Walls are drawn from bricks; each brick takes two hits (crack, then break). Below 40% bricks a wall section collapses into rubble.</p>
+</div>
+
+<script>
+{
+// ===================== Setup & tunables =====================
+const W = 400, H = 240, T = 16, COLS = 25, ROWS = 15, WALL_H = 7;
+const cv = document.getElementById('game'), ctx = cv.getContext('2d');
+const ground = document.createElement('canvas'); ground.width = W; ground.height = H;
+const gctx = ground.getContext('2d');   // terrain + baked rubble/scorch live here
+
+// Values the sliders change. "Code shall remain understandable to whichever AI inherits this mess."
+const P = { gravity: 420, force: 1, chunks: 1, dust: 1, wind: 8, radius: 1 };
+const SLIDERS = [
+  ['gravity', 'Gravity', 100, 900, 10, v => v],
+  ['force', 'Blast force', 0.3, 2.5, 0.05, v => v.toFixed(2) + 'x'],
+  ['radius', 'Blast radius', 0.5, 2, 0.05, v => v.toFixed(2) + 'x'],
+  ['chunks', 'Debris amount', 0, 3, 0.1, v => v.toFixed(1) + 'x'],
+  ['dust', 'Dust amount', 0, 3, 0.1, v => v.toFixed(1) + 'x'],
+  ['wind', 'Wind', -40, 40, 1, v => v],
+];
+const LIMITS = { chunks: 700, dust: 600, sparks: 400 };   // particle caps keep the browser happy
+
+const rnd = (a, b) => a + Math.random() * (b - a);
+const hypot = Math.hypot;
+
+let walls = [];                    // walls[ty][tx] = null | { bricks, alive, total }
+let chunks = [], dust = [], sparks = [], shots = [];
+let shake = 0, hitstop = 0, flash = 0, timeScale = 1, time = 0;
+let weapon = 'cannon', cooldown = 0, firing = false, fired = false;
+const aim = { x: 260, y: 120 };
+const stats = { bricks: 0, collapsed: 0, shots: 0 };
+const ship = { x: 36, y: 128 };
+
+// ===================== Terrain =====================
+const coastX = y => (6.2 + Math.sin(y / T * 0.55) * 0.9 + Math.sin(y / T * 1.7 + 1) * 0.4) * T;
+function terrainAt(x, y) {                // 0 water, 1 sand, 2 grass
+  const c = coastX(y);
+  return x < c ? 0 : x < c + 20 ? 1 : 2;
+}
+function paintGround() {
+  const img = gctx.createImageData(W, H), d = img.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = terrainAt(x, y), n = Math.random(), c = coastX(y);
+    let r, g, b;
+    if (t === 0) {
+      if (x > c - 2) [r, g, b] = [220, 235, 240];                         // surf line
+      else if (Math.sin(x * 0.18 + y * 0.9) > 0.93 && n > 0.3) [r, g, b] = [70, 128, 175];  // wave glints
+      else [r, g, b] = [22 + n * 8, 62 + n * 10, 108 + n * 12];
+    } else if (t === 1) [r, g, b] = [204 + n * 24, 170 + n * 18, 102 + n * 14];
+    else if (n > 0.975) [r, g, b] = [42, 92, 38];                           // grass tufts
+    else [r, g, b] = [72 + n * 16, 128 + n * 18, 54 + n * 12];
+    const i = (y * W + x) * 4; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+  }
+  gctx.putImageData(img, 0, 0);
+}
+
+// ===================== Walls (grid for gameplay, bricks for looks) =====================
+function makeWall() {
+  const bricks = [];
+  for (let r = 0; r < 4; r++) {           // 4 courses, every other one offset by half a brick
+    for (let x = r % 2 ? -4 : 0; x < T; x += 8) {
+      const x0 = Math.max(0, x), x1 = Math.min(T, x + 8);
+      bricks.push({ x: x0, y: r * 4, w: x1 - x0, h: 4, hp: 2, shade: rnd(-14, 14), crack: null });
+    }
+  }
+  return { bricks, alive: bricks.length, total: bricks.length };
+}
+function buildCastle() {
+  walls = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  for (let tx = 12; tx <= 21; tx++) { walls[3][tx] = makeWall(); walls[11][tx] = makeWall(); }
+  for (let ty = 4; ty <= 10; ty++) { walls[ty][12] = makeWall(); walls[ty][21] = makeWall(); }
+  for (let ty = 5; ty <= 9; ty++) walls[ty][9] = makeWall();     // outer seawall, for close shots
+}
+const wallAt = (x, y) => walls[Math.floor(y / T)]?.[Math.floor(x / T)] || null;
+const KEEP = { x: 16 * T, y: 6 * T, w: 2 * T, h: 2 * T, tall: 18 };   // indestructible for now
+
+function makeCrack(b) {                   // a little jagged pixel path across the brick
+  const pts = []; let x = Math.floor(rnd(1, b.w - 1)), y = 0;
+  while (y < b.h) { pts.push([x, y]); x += Math.random() < 0.5 ? -1 : 1; x = Math.max(0, Math.min(b.w - 1, x)); y++; }
+  return pts;
+}
+
+// ===================== Particles =====================
+function addChunk(c) { if (chunks.length < LIMITS.chunks) chunks.push(c); }
+function addDust(x, y, z, n, col = [201, 191, 174], spread = 1) {
+  for (let i = 0; i < n && dust.length < LIMITS.dust; i++) {
+    const a = rnd(0, 6.28), s = rnd(5, 40) * spread;
+    dust.push({ x, y, z: z + rnd(0, 4), vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: rnd(5, 30),
+      r: rnd(2, 5), grow: rnd(4, 10), life: 0, max: rnd(0.9, 2.2), col });
+  }
+}
+function addSparks(x, y, z, n, hot = true) {
+  for (let i = 0; i < n && sparks.length < LIMITS.sparks; i++) {
+    const a = rnd(0, 6.28), s = rnd(40, 170);
+    sparks.push({ x, y, z, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.7, vz: rnd(30, 160),
+      life: 0, max: rnd(0.2, 0.6), col: hot ? (Math.random() < 0.5 ? '#ffd75e' : '#ff7a1a') : '#e8f6ff' });
+  }
+}
+function addFire(x, y, size) {             // short-lived fireball blobs, drawn additively
+  for (let i = 0; i < 6 * size && dust.length < LIMITS.dust; i++)
+    dust.push({ x: x + rnd(-3, 3) * size, y: y + rnd(-2, 2) * size, z: rnd(0, 6), vx: rnd(-20, 20), vy: rnd(-12, 12), vz: rnd(10, 40),
+      r: rnd(2, 4) * size, grow: -4, life: 0, max: rnd(0.15, 0.35), col: [255, 150 + rnd(0, 80), 40], fire: true });
+}
+function splash(x, y, big) {
+  addSparks(x, y, 0, big ? 40 : 18, false);
+  addDust(x, y, 0, big ? 14 : 6, [225, 240, 248], 0.6);
+  sound.splash(big);
+}
+
+// ===================== Impacts & destruction =====================
+function brickChunks(w, b, px, py, ex, ey, k, F) {
+  // Brick centre in screen space (top face sits WALL_H above the ground plane)
+  const cx = px + b.x + b.w / 2, cy = py - WALL_H + b.y + b.h / 2;
+  const col = [168 + b.shade, 160 + b.shade, 144 + b.shade];
+  const base = Math.atan2(cy - ey, cx - ex), d = hypot(cx - ex, cy - ey);
+  const pieces = 1 + Math.round(P.chunks * rnd(1.5, 3.5));
+  for (let i = 0; i < pieces; i++) {
+    const big = i === 0, a = (d < 1 ? rnd(0, 6.28) : base) + rnd(-0.7, 0.7);
+    const sp = (30 + 130 * F * k) * rnd(0.5, 1.2) * (big ? 0.7 : 1);
+    addChunk({ x: cx, y: cy + WALL_H, z: WALL_H, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7,
+      vz: rnd(50, 150) * F * (0.5 + k) * (big ? 0.8 : 1), rot: rnd(0, 6.28), vr: rnd(-14, 14),
+      w: big ? Math.min(b.w, rnd(3, 5)) : rnd(1, 2.2), h: big ? rnd(2, 3.5) : rnd(1, 2), col, fade: 1 });
+  }
+}
+function impact(x, y, type) {
+  const big = type === 'mortar';
+  const R = (big ? 22 : 13) * P.radius, F = (big ? 1.6 : 1) * P.force;
+  shake = Math.min(9, shake + (big ? 6 : 3.5)); hitstop = big ? 0.07 : 0.035; flash = big ? 0.5 : 0.25;
+
+  // Is the shell landing on a wall top, open land, or the sea?
+  const onWall = wallAt(x, y + WALL_H);
+  if (!onWall && terrainAt(x, y) === 0) { splash(x, y, big); return; }
+  sound.boom(big);
+
+  let removed = 0;
+  const tx0 = Math.floor((x - R) / T), tx1 = Math.floor((x + R) / T);
+  const ty0 = Math.floor((y + WALL_H - R) / T), ty1 = Math.floor((y + WALL_H + R) / T);
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const w = walls[ty]?.[tx]; if (!w) continue;
+    const px = tx * T, py = ty * T;
+    for (const b of w.bricks) {
+      if (b.hp <= 0) continue;
+      const d = hypot(px + b.x + b.w / 2 - x, py - WALL_H + b.y + b.h / 2 - y);
+      if (d > R) continue;
+      const k = 1 - d / R;
+      b.hp -= k > 0.55 ? 2 : Math.random() < k * 1.6 ? 1 : 0;   // centre shatters, edges crack
+      if (b.hp === 1 && !b.crack) b.crack = makeCrack(b);
+      if (b.hp <= 0) { w.alive--; removed++; brickChunks(w, b, px, py, x, y, k, F); }
+    }
+    if (w.alive < w.total * 0.4) collapse(tx, ty);
+  }
+  stats.bricks += removed;
+
+  if (!onWall) {                              // scorch the ground where it landed
+    const g = gctx.createRadialGradient(x, y, 0, x, y, R * 0.8);
+    g.addColorStop(0, 'rgba(25,18,10,.55)'); g.addColorStop(1, 'rgba(25,18,10,0)');
+    gctx.fillStyle = g; gctx.beginPath(); gctx.arc(x, y, R * 0.8, 0, 6.28); gctx.fill();
+  }
+  const z = onWall ? WALL_H : 0, gy = y + z;
+  addFire(x, gy, big ? 1.6 : 1);
+  addSparks(x, gy, z, (big ? 26 : 12) + removed);
+  addDust(x, gy, z, Math.round((big ? 14 : 7) + removed * 2.5) * P.dust | 0, undefined, big ? 1.5 : 1);
+}
+function collapse(tx, ty) {
+  const w = walls[ty][tx], px = tx * T, py = ty * T;
+  for (const b of w.bricks) {
+    if (b.hp <= 0) continue;
+    const col = [150 + b.shade, 143 + b.shade, 128 + b.shade];
+    addChunk({ x: px + b.x + b.w / 2, y: py + b.y + b.h / 2, z: rnd(2, WALL_H), vx: rnd(-35, 35), vy: rnd(-20, 30), vz: rnd(0, 70),
+      rot: rnd(0, 6.28), vr: rnd(-8, 8), w: Math.min(b.w, rnd(3, 5)), h: rnd(2, 3.5), col, fade: 1 });
+  }
+  // Rubble pile baked into the ground
+  gctx.fillStyle = 'rgba(40,34,26,.45)'; gctx.fillRect(px + 1, py + 2, T - 2, T - 3);
+  for (let i = 0; i < 18; i++) {
+    const s = rnd(-20, 20) | 0;
+    gctx.fillStyle = `rgb(${120 + s},${113 + s},${100 + s})`;
+    gctx.fillRect(px + rnd(1, T - 3) | 0, py + rnd(2, T - 3) | 0, rnd(1, 3.5) | 0, rnd(1, 3) | 0);
+  }
+  walls[ty][tx] = null; stats.collapsed++;
+  addDust(px + T / 2, py + T / 2, 2, Math.round(22 * P.dust), undefined, 1.3);
+  shake = Math.min(9, shake + 2.5);
+  sound.rumble();
+}
+
+// ===================== Firing =====================
+function fire() {
+  const big = weapon === 'mortar';
+  const sy = ship.y + Math.sin(time * 2) * 1.5;
+  const tx = aim.x + rnd(-2, 2), ty = aim.y + rnd(-2, 2), dist = hypot(tx - ship.x, ty - sy);
+  shots.push({ x0: ship.x + 6, y0: sy - 6, x1: tx, y1: ty, t: 0, type: weapon,
+    dur: (0.35 + dist / 380) * (big ? 1.6 : 1), peak: dist * (big ? 0.7 : 0.25) + 10 });
+  cooldown = big ? 0.6 : 0.22; stats.shots++;
+  addDust(ship.x + 8, sy - 3, 6, 5, [230, 225, 215], 0.5);
+  sound.fire(big);
+  if (!fired) { fired = true; document.getElementById('hint').style.opacity = 0; }
+}
+
+// ===================== Update =====================
+function groundZ(x, y) { const w = wallAt(x, y); return w && w.alive > 0 ? WALL_H : 0; }
+function update(dt) {
+  time += dt; cooldown -= dt;
+  if (firing && cooldown <= 0) fire();
+
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const s = shots[i]; s.t += dt / s.dur;
+    if (s.t >= 1) { impact(s.x1, s.y1, s.type); shots.splice(i, 1); }
+  }
+  for (let i = chunks.length - 1; i >= 0; i--) {
+    const c = chunks[i];
+    if (c.settled) { c.fade -= dt * 1.5; if (c.fade <= 0) chunks.splice(i, 1); continue; }
+    c.vz -= P.gravity * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.rot += c.vr * dt;
+    if (c.x < -10 || c.x > W + 10 || c.y < -10 || c.y > H + 20) { chunks.splice(i, 1); continue; }
+    let gz = groundZ(c.x, c.y);
+    if (gz > 0 && c.z < gz - 2) gz = 0;           // already below the wall top: it's beside the wall
+    if (c.z <= gz) {
+      if (gz === 0 && terrainAt(c.x, c.y) === 0) {   // plop
+        if (c.w > 2.5) addSparks(c.x, c.y, 0, 3, false);
+        chunks.splice(i, 1); continue;
+      }
+      c.z = gz; c.vz *= -0.35; c.vx *= 0.55; c.vy *= 0.55; c.vr *= 0.5;
+      if (Math.abs(c.vz) < 18 && hypot(c.vx, c.vy) < 10) {
+        if (gz === 0) { drawChunk(gctx, c, 0.85); chunks.splice(i, 1); }   // bake into ground forever
+        else c.settled = true;                                              // resting on a wall top: fade
+      }
+    }
+  }
+  for (let i = dust.length - 1; i >= 0; i--) {
+    const p = dust[i]; p.life += dt;
+    if (p.life >= p.max) { dust.splice(i, 1); continue; }
+    p.vx += (P.wind - p.vx) * dt * 0.8; p.vy *= 1 - dt * 1.5; p.vz *= 1 - dt * 2;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.r = Math.max(0.5, p.r + p.grow * dt);
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i]; p.life += dt;
+    p.vz -= P.gravity * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    if (p.life >= p.max || p.z < 0) sparks.splice(i, 1);
+  }
+  shake = Math.max(0, shake - dt * 28); flash = Math.max(0, flash - dt * 3);
+}
+
+// ===================== Render =====================
+function drawChunk(c2, c, dark = 1) {
+  const [r, g, b] = c.col;
+  c2.fillStyle = `rgb(${r * dark | 0},${g * dark | 0},${b * dark | 0})`;
+  const sx = c.x, sy = c.y - c.z;
+  if (c.w < 3) { c2.fillRect(Math.round(sx), Math.round(sy), Math.ceil(c.w), Math.ceil(c.h)); return; }
+  c2.save(); c2.translate(sx, sy); c2.rotate(c.rot);
+  c2.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+  c2.fillStyle = 'rgba(255,255,255,.25)'; c2.fillRect(-c.w / 2, -c.h / 2, c.w, 1);
+  c2.restore();
+}
+function drawWallTile(w, px, py) {
+  const top = py - WALL_H;
+  ctx.fillStyle = '#3d382f'; ctx.fillRect(px, top, T, T);          // dark core shows through holes
+  // Front face: one strip per brick in the bottom course
+  for (const b of w.bricks) {
+    if (b.y !== 12) continue;
+    const s = b.shade, fx = px + b.x;
+    if (b.hp > 0) {
+      ctx.fillStyle = `rgb(${110 + s},${103 + s},${90 + s})`; ctx.fillRect(fx, py + T - WALL_H, b.w, WALL_H);
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(fx, py + T - WALL_H + 3, b.w, 1); ctx.fillRect(fx + b.w - 1, py + T - WALL_H, 1, WALL_H);
+    } else { ctx.fillStyle = '#4a443a'; ctx.fillRect(fx, py + T - 3, b.w, 3); }
+  }
+  for (const b of w.bricks) {
+    if (b.hp <= 0) continue;
+    const s = b.shade, bx = px + b.x, by = top + b.y;
+    ctx.fillStyle = `rgb(${178 + s},${170 + s},${152 + s})`; ctx.fillRect(bx, by, b.w, b.h);
+    ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(bx, by, b.w, 1);
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.fillRect(bx + b.w - 1, by, 1, b.h); ctx.fillRect(bx, by + b.h - 1, b.w, 1);
+    if (b.crack) { ctx.fillStyle = '#2b2620'; for (const [cx, cy] of b.crack) ctx.fillRect(bx + cx, by + cy, 1, 1); }
+  }
+}
+function drawKeep() {
+  const { x, y, w, h, tall } = KEEP, top = y - tall;
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(x + 3, y + 3, w, h);
+  ctx.fillStyle = '#857c6c'; ctx.fillRect(x, y + h - tall, w, tall);
+  ctx.fillStyle = '#b8ae99'; ctx.fillRect(x, top, w, h);
+  ctx.fillStyle = '#9b927f'; ctx.fillRect(x + 4, top + 4, w - 8, h - 8);
+  ctx.fillStyle = '#c9c0ab';
+  for (let i = 0; i < w; i += 6) { ctx.fillRect(x + i, top - 2, 3, 3); ctx.fillRect(x + i, top + h - 3, 3, 3); }
+  ctx.fillStyle = '#2b2620'; ctx.fillRect(x + w / 2 - 3, y + h - 8, 6, 8);           // gate
+  ctx.fillStyle = '#5a3a1e'; ctx.fillRect(x + w / 2, top - 14, 1, 14);              // flagpole
+  ctx.fillStyle = '#ff6a1a'; ctx.fillRect(x + w / 2 + 1, top - 14 + Math.round(Math.sin(time * 6)), 7, 4);
+}
+function drawShip() {
+  const x = ship.x, y = Math.round(ship.y + Math.sin(time * 2) * 1.5);
+  ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(x - 13, y + 4, 28, 3);
+  ctx.fillStyle = '#6b4424'; ctx.fillRect(x - 12, y - 4, 26, 7); ctx.fillRect(x - 9, y + 3, 20, 2);
+  ctx.fillStyle = '#8a5a30'; ctx.fillRect(x - 12, y - 5, 26, 2);
+  ctx.fillStyle = '#4a2e16'; ctx.fillRect(x - 3, y - 22, 2, 18);
+  ctx.fillStyle = '#efe6d2'; ctx.fillRect(x - 9, y - 20, 12, 9);
+  const a = Math.atan2(aim.y - y, aim.x - x);
+  ctx.save(); ctx.translate(x + 6, y - 6); ctx.rotate(a);
+  ctx.fillStyle = '#222'; ctx.fillRect(0, -2, 9, 4); ctx.fillStyle = '#555'; ctx.fillRect(0, -2, 9, 1);
+  ctx.restore();
+}
+function render() {
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.translate(Math.round(rnd(-1, 1) * shake), Math.round(rnd(-1, 1) * shake));
+  ctx.drawImage(ground, 0, 0);
+
+  ctx.fillStyle = 'rgba(0,0,0,.28)';                      // shadows on the ground plane
+  for (const c of chunks) if (c.z > 1) ctx.fillRect(Math.round(c.x - 1), Math.round(c.y), Math.ceil(c.w), 1);
+  for (const s of shots) { const sx = s.x0 + (s.x1 - s.x0) * s.t, sy = s.y0 + (s.y1 - s.y0) * s.t; ctx.fillRect(sx - 2, sy, 4, 2); }
+
+  for (let ty = 0; ty < ROWS; ty++) {                      // back-to-front so front faces overlap correctly
+    for (let tx = 0; tx < COLS; tx++) if (walls[ty][tx]) drawWallTile(walls[ty][tx], tx * T, ty * T);
+    if (ty === 7) drawKeep();
+  }
+  drawShip();
+  for (const c of chunks) { ctx.globalAlpha = c.fade; drawChunk(ctx, c); }
+  ctx.globalAlpha = 1;
+  for (const s of shots) {
+    const sx = s.x0 + (s.x1 - s.x0) * s.t, sy = s.y0 + (s.y1 - s.y0) * s.t, z = 4 * s.peak * s.t * (1 - s.t);
+    const r = s.type === 'mortar' ? 2.5 : 1.6;
+    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(sx, sy - z, r, 0, 6.28); ctx.fill();
+    ctx.fillStyle = '#777'; ctx.fillRect(sx - 1, sy - z - 1, 1, 1);
+  }
+  for (const p of dust) {
+    const k = 1 - p.life / p.max;
+    if (p.fire) ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = `rgba(${p.col[0]},${p.col[1]},${p.col[2]},${(p.fire ? 0.9 : 0.45) * k})`;
+    ctx.beginPath(); ctx.arc(p.x, p.y - p.z, p.r, 0, 6.28); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  for (const p of sparks) { ctx.fillStyle = p.col; ctx.fillRect(Math.round(p.x), Math.round(p.y - p.z), 1, 1); }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
+
+  if (flash > 0) { ctx.fillStyle = `rgba(255,230,180,${flash * 0.35})`; ctx.fillRect(0, 0, W, H); }
+  // Reticle with blast radius preview
+  const R = (weapon === 'mortar' ? 22 : 13) * P.radius;
+  ctx.strokeStyle = 'rgba(255,106,26,.7)'; ctx.setLineDash([2, 2]);
+  ctx.beginPath(); ctx.arc(aim.x, aim.y, R, 0, 6.28); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(aim.x - 5, aim.y, 3, 1); ctx.fillRect(aim.x + 3, aim.y, 3, 1);
+  ctx.fillRect(aim.x, aim.y - 5, 1, 3); ctx.fillRect(aim.x, aim.y + 3, 1, 3);
+}
+
+// ===================== Sound (synthesised, no files) =====================
+const sound = (() => {
+  let ac = null, on = true;
+  const get = () => { if (!ac) try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} return on ? ac : null; };
+  function noise(dur, freq, vol, type = 'lowpass') {
+    const a = get(); if (!a) return;
+    const n = Math.floor(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.5);
+    const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    src.buffer = buf; f.type = type; f.frequency.value = freq; g.gain.value = vol;
+    src.connect(f).connect(g).connect(a.destination); src.start();
+  }
+  function thump(vol, f0 = 90) {
+    const a = get(); if (!a) return;
+    const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(28, t + 0.35);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    o.connect(g).connect(a.destination); o.start(); o.stop(t + 0.45);
+  }
+  return {
+    unlock() { const a = get(); if (a && a.state === 'suspended') a.resume(); },
+    toggle() { on = !on; return on; },
+    fire(big) { noise(0.18, big ? 500 : 900, 0.25); thump(0.2, big ? 70 : 120); },
+    boom(big) { noise(big ? 1.1 : 0.6, big ? 600 : 1000, big ? 0.7 : 0.45); thump(big ? 0.8 : 0.5); },
+    splash(big) { noise(big ? 0.6 : 0.35, 1800, 0.25, 'highpass'); },
+    rumble() { noise(1.2, 220, 0.6); },
+  };
+})();
+
+// ===================== UI wiring =====================
+const sl = document.getElementById('sliders');
+sl.innerHTML = SLIDERS.map(([k, name, min, max, step]) =>
+  `<label>${name} <b id="v_${k}"></b><input type="range" id="s_${k}" min="${min}" max="${max}" step="${step}" value="${P[k]}"></label>`).join('');
+for (const [k, , , , , fmt] of SLIDERS) {
+  const inp = document.getElementById('s_' + k), out = document.getElementById('v_' + k);
+  const set = () => { P[k] = +inp.value; out.textContent = fmt(P[k]); };
+  inp.addEventListener('input', set); set();
+}
+const $ = id => document.getElementById(id);
+function setWeapon(w) { weapon = w; $('wCannon').setAttribute('aria-pressed', w === 'cannon'); $('wMortar').setAttribute('aria-pressed', w === 'mortar'); }
+function rebuild() { chunks = []; dust = []; sparks = []; shots = []; paintGround(); buildCastle(); }
+function toggleSlow() { timeScale = timeScale === 1 ? 0.25 : 1; $('bSlow').setAttribute('aria-pressed', timeScale !== 1); }
+function toggleSound() { $('bSound').setAttribute('aria-pressed', sound.toggle()); }
+function toggleCrt() { $('bCrt').setAttribute('aria-pressed', $('screen').classList.toggle('crt')); }
+$('wCannon').onclick = () => setWeapon('cannon'); $('wMortar').onclick = () => setWeapon('mortar');
+$('bRebuild').onclick = rebuild; $('bSlow').onclick = toggleSlow; $('bSound').onclick = toggleSound; $('bCrt').onclick = toggleCrt;
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === '1') setWeapon('cannon'); else if (k === '2') setWeapon('mortar');
+  else if (k === 'r') rebuild(); else if (k === 's') toggleSlow(); else if (k === 'm') toggleSound(); else if (k === 'c') toggleCrt();
+});
+function toCanvas(e) {
+  const r = cv.getBoundingClientRect();
+  aim.x = Math.max(0, Math.min(W, (e.clientX - r.left) / r.width * W));
+  aim.y = Math.max(0, Math.min(H, (e.clientY - r.top) / r.height * H));
+}
+cv.addEventListener('pointermove', toCanvas);
+cv.addEventListener('pointerdown', e => { toCanvas(e); sound.unlock(); firing = true; cv.setPointerCapture(e.pointerId); });
+const stop = () => { firing = false; };
+cv.addEventListener('pointerup', stop); cv.addEventListener('pointercancel', stop);
+
+// ===================== Main loop =====================
+let last = performance.now(), statT = 0;
+function frame(now) {
+  let dt = Math.min(0.033, (now - last) / 1000); last = now;
+  if (hitstop > 0) { hitstop -= dt; dt = 0; }           // freeze a few frames on big hits: feels heavier
+  update(dt * timeScale);
+  render();
+  if ((statT += 1) % 10 === 0) $('stats').innerHTML =
+    `<span>Shots <b>${stats.shots}</b></span><span>Bricks smashed <b>${stats.bricks}</b></span>` +
+    `<span>Walls collapsed <b>${stats.collapsed}</b></span><span>Live particles <b>${chunks.length + dust.length + sparks.length}</b></span>`;
+  requestAnimationFrame(frame);
+}
+rebuild();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

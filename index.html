@@ -54,7 +54,7 @@ kbd{font:12px Silkscreen,monospace;background:#3b3731;border-radius:4px;padding:
 <body>
 <div class="wrap">
   <h1>Mortar <span>&amp;</span> Mayhem</h1>
-  <p class="sub">Destruction sandbox, prototype 0.1. Shoot the castle and watch it crumble. Bad Ideas Works.</p>
+  <p class="sub">Destruction sandbox, prototype 0.2. Shoot the castle and watch it crumble. Bad Ideas Works.</p>
 
   <div class="monitor">
     <div class="screen crt" id="screen">
@@ -91,7 +91,7 @@ const ground = document.createElement('canvas'); ground.width = W; ground.height
 const gctx = ground.getContext('2d');   // terrain + baked rubble/scorch live here
 
 // Values the sliders change. "Code shall remain understandable to whichever AI inherits this mess."
-const P = { gravity: 420, force: 1, chunks: 1, dust: 1, wind: 8, radius: 1 };
+const P = { gravity: 420, force: 1, chunks: 1.5, dust: 1, wind: 8, radius: 1 };
 const SLIDERS = [
   ['gravity', 'Gravity', 100, 900, 10, v => v],
   ['force', 'Blast force', 0.3, 2.5, 0.05, v => v.toFixed(2) + 'x'],
@@ -278,7 +278,19 @@ function fire() {
 }
 
 // ===================== Update =====================
-function groundZ(x, y) { const w = wallAt(x, y); return w && w.alive > 0 ? WALL_H : 0; }
+// Is there a standing brick at this ground-plane point? (holes in damaged walls let debris through)
+function solidAt(x, y) {
+  const w = wallAt(x, y); if (!w) return false;
+  const lx = x - Math.floor(x / T) * T, ly = y - Math.floor(y / T) * T;
+  for (const b of w.bricks) if (b.hp > 0 && lx >= b.x && lx < b.x + b.w && ly >= b.y && ly < b.y + b.h) return true;
+  return false;
+}
+const groundZ = (x, y) => solidAt(x, y) ? WALL_H : 0;
+function bounceOffWall(c, axis) {         // chunk hit the side of a wall: reflect, lose energy, puff a little
+  const v = axis === 'x' ? 'vx' : 'vy', speed = Math.abs(c[v]);
+  c[v] *= -0.45; c.vr *= -0.6;
+  if (speed > 40 && c.w > 2) addDust(c.x, c.y, c.z, 1, undefined, 0.3);
+}
 function update(dt) {
   time += dt; cooldown -= dt;
   if (firing && cooldown <= 0) fire();
@@ -290,7 +302,12 @@ function update(dt) {
   for (let i = chunks.length - 1; i >= 0; i--) {
     const c = chunks[i];
     if (c.settled) { c.fade -= dt * 1.5; if (c.fade <= 0) chunks.splice(i, 1); continue; }
-    c.vz -= P.gravity * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.rot += c.vr * dt;
+    c.vz -= P.gravity * dt; c.z += c.vz * dt; c.rot += c.vr * dt;
+    // Move one axis at a time so a chunk can slide along a wall after bouncing off it.
+    // Only chunks lower than the wall top collide, and only when entering a brick from outside.
+    const nx = c.x + c.vx * dt, ny = c.y + c.vy * dt, low = c.z < WALL_H - 0.5, inside = solidAt(c.x, c.y);
+    if (low && !inside && solidAt(nx, c.y)) bounceOffWall(c, 'x'); else c.x = nx;
+    if (low && !inside && solidAt(c.x, ny)) bounceOffWall(c, 'y'); else c.y = ny;
     if (c.x < -10 || c.x > W + 10 || c.y < -10 || c.y > H + 20) { chunks.splice(i, 1); continue; }
     let gz = groundZ(c.x, c.y);
     if (gz > 0 && c.z < gz - 2) gz = 0;           // already below the wall top: it's beside the wall

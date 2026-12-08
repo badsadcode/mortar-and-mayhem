@@ -3,7 +3,7 @@
 A retro, Amiga-flavoured castle-siege game in the build, arm, battle tradition, with **walls that actually crumble**.
 A Bad Ideas Works production. *Where bad ideas receive suspiciously serious engineering.*
 
-## Status: prototype 0.1, destruction sandbox
+## Status: prototype 0.2, destruction sandbox
 
 Before building the full game loop, we're answering one question: **is smashing walls fun on its own?**
 
@@ -12,6 +12,7 @@ Before building the full game loop, we're answering one question: **is smashing 
 - Walls are grid tiles for gameplay, but each tile is drawn from **individual bricks**
   - A brick takes two hits: it **cracks**, then it **breaks**
   - Broken bricks fly off as **physics chunks** (pseudo-3D: x, y + height, gravity, bounce, spin)
+  - Chunks **bounce off standing walls**, and slip through holes where bricks are already gone
   - Below 40% of its bricks a wall tile **collapses** into a rubble pile
 - **Dust** clouds drift with the wind, **sparks** and fireballs, **screen shake** and **hit-stop**
 - Rubble that comes to rest is **baked into the ground** canvas, so lots of debris costs nothing per frame
